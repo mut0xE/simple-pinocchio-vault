@@ -1,7 +1,8 @@
 use crate::{error::VaultError, helper::derive_pda};
 use pinocchio::{
     account_info::AccountInfo,
-    pubkey::{find_program_address, Pubkey},
+    instruction::{Seed, Signer},
+    pubkey::Pubkey,
     sysvars::{rent::Rent, Sysvar},
     ProgramResult,
 };
@@ -18,10 +19,11 @@ pub struct InitializeAccounts<'a> {
 
 impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for InitializeAccounts<'a> {
     type Error = VaultError;
-
+    // Parses and validates the accounts required for the Initialize instruction.
     fn try_from(
         (accounts, program_id): (&'a [AccountInfo], &'a Pubkey),
     ) -> Result<Self, Self::Error> {
+        // 1. Destructure the slice
         let [sender, vault, system_program] = accounts else {
             return Err(VaultError::InvalidAccountData.into());
         };
@@ -43,9 +45,11 @@ impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for InitializeAccounts<'a> {
         if vault.lamports() > 0 || !vault.data_is_empty() {
             return Err(VaultError::VaultAlreadyInitialized.into());
         }
-        if system_program.key().ne(&pinocchio_system::ID) {
+        if system_program.key() != &pinocchio_system::ID {
             return Err(VaultError::InvalidAccountOwner.into());
         }
+
+        // 2. Return the validated struct
         Ok(Self {
             sender,
             vault,
@@ -53,13 +57,14 @@ impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for InitializeAccounts<'a> {
         })
     }
 }
+//Required Accounts for Initialize Instruction
 pub struct Initialize<'a> {
     pub accounts: InitializeAccounts<'a>,
     pub program_id: &'a Pubkey,
 }
 impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for Initialize<'a> {
     type Error = VaultError;
-
+    // Parses and validates the accounts required for the Deposit instruction.
     fn try_from(
         (accounts, program_id): (&'a [AccountInfo], &'a Pubkey),
     ) -> Result<Self, Self::Error> {
@@ -71,15 +76,26 @@ impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for Initialize<'a> {
     }
 }
 impl<'a> Initialize<'a> {
+    //Discriminator for the Initialize instruction.
     pub const DISCRIMINATOR: &'a u8 = &0;
+    //Processes the initialize instruction by creating the vault account.
     pub fn process_initialize(&self) -> ProgramResult {
         log!("Creating Vault");
-
         let space: usize = 8 + size_of::<u64>();
         let lamports = Rent::get()?.minimum_balance(space);
+
         if self.accounts.sender.lamports() < lamports {
             return Err(VaultError::InsufficientFunds.into());
         }
+        let bump = derive_pda(&self.accounts.sender.key(), &self.program_id).1;
+
+        let signer_seeds = [
+            Seed::from(b"vault".as_slice()),
+            Seed::from(self.accounts.sender.key().as_ref()),
+            Seed::from(core::slice::from_ref(&bump)),
+        ];
+        let signer = Signer::from(&signer_seeds);
+        // Create the vault account using the system program.
         CreateAccount {
             from: self.accounts.sender,
             to: self.accounts.vault,
@@ -87,7 +103,7 @@ impl<'a> Initialize<'a> {
             space: space as u64,
             owner: self.program_id,
         }
-        .invoke()?;
+        .invoke_signed(&[signer])?;
         log!("Vault created");
         Ok(())
     }

@@ -1,13 +1,11 @@
-#![no_std]
 #![allow(unexpected_cfgs)]
 use pinocchio::{
-    account_info::AccountInfo, entrypoint, nostd_panic_handler, program_error::ProgramError,
-    pubkey::Pubkey, ProgramResult,
+    account_info::AccountInfo, entrypoint, program_error::ProgramError, pubkey::Pubkey,
+    ProgramResult,
 };
 
 use crate::instructions::{deposit::Deposit, initialize::Initialize};
 entrypoint!(process_instruction);
-nostd_panic_handler!();
 
 pub fn process_instruction(
     program_id: &Pubkey,

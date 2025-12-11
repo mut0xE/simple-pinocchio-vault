@@ -37,7 +37,7 @@ impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for InitializeAccounts<'a> {
             return Err(VaultError::InvalidAccountData.into());
         };
 
-        let (vault_pda, _bump) = derive_pda(&sender.key(), program_id);
+        let vault_pda = derive_pda(&sender.key(), program_id).0;
 
         if vault_pda.ne(vault.key()) {
             return Err(VaultError::PDADerivationMismatch.into());

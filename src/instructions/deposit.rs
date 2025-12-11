@@ -50,7 +50,7 @@ impl<'a> TryFrom<(&'a [AccountInfo], &'a Pubkey)> for DepositAccounts<'a> {
         if !vault.is_writable() || !sender.is_writable() {
             return Err(VaultError::InvalidAccountData.into());
         };
-        if !vault.is_owned_by(&pinocchio_system::ID) {
+        if !vault.is_owned_by(&program_id) {
             return Err(VaultError::InvalidAccountOwner.into());
         };
         let vault_pda = derive_pda(&sender.key(), program_id).0;
